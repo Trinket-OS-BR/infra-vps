@@ -1,0 +1,92 @@
+# Mailer: e-mails transacionais compartilhados (github.com/Antonio-B-Silva/mailer). Porta interna 4136 (docs/padroes.md).
+# Os apps falam com ele pela rede data (http://platform-mailer:4136), cada produto com a sua chave.
+# Sai para a internet pela rede proxy (Resend, R2). Do lado de fora só chega /webhooks/resend, pelo proxy.
+# Imagem construída a partir de um commit do mailer e carregada por SSH (sem registry); IMAGE_TAG = commit, no .env.
+#
+# Segredos só na VPS, em platform/mailer/.env (600): IMAGE_TAG, MAILER_MODE, DATABASE_URL, REDIS_URL, ADMIN_API_KEY,
+# <PRODUTO>_API_KEY e, no modo live, RESEND_*, R2_* e OPENOBSERVE_* (modelo em .env.example). As conexões vêm de:
+#   scripts/postgres-create-db.sh mailer /srv/secrets/mailer-db.env
+#   scripts/redis-create-user.sh mailer /srv/secrets/mailer-redis.env      (chaves "mailer:*")
+#   scripts/observability-create-org.sh mailer /srv/secrets/mailer-observability.env
+# Produtos, remetentes e IDs dos templates: platform/mailer/products.yml (644: o usuário node do contêiner lê; sem segredos;
+# fora do Git; modelo em products.example.yml).
+name: platform-mailer
+
+services:
+  mailer:
+    image: platform-mailer:${IMAGE_TAG:?IMAGE_TAG obrigatoria}
+    container_name: platform-mailer
+    restart: unless-stopped
+    init: true
+    env_file: [.env]
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "4136"
+      PRODUCTS_FILE: /app/config/products.yml
+      LOCAL_ARCHIVE_DIR: /app/.local/archive
+    expose: ["4136"]
+    networks: [data, proxy]
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    volumes:
+      - ./products.yml:/app/config/products.yml:ro
+      - platform-mailer-archive:/app/.local/archive
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 100
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4136/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    labels:
+      app.product: platform
+      app.service: mailer
+      app.environment: production
+
+  # Migrações: tarefa manual (`docker compose --profile migrate run --rm migrate`), antes de subir uma imagem nova.
+  # O usuário mailer é dono do próprio banco; não precisa de conexão administrativa.
+  migrate:
+    profiles: ["migrate"]
+    image: platform-mailer:${IMAGE_TAG:?IMAGE_TAG obrigatoria}
+    container_name: platform-mailer-migrate
+    restart: "no"
+    init: true
+    command: ["node", "dist/migrate.js"]
+    env_file: [.env]
+    environment:
+      NODE_ENV: production
+    networks: [data]
+    read_only: true
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 50
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    labels:
+      app.product: platform
+      app.service: mailer-migrate
+      app.environment: production
+
+volumes:
+  platform-mailer-archive:
+    name: platform-mailer-archive
+
+networks:
+  data:
+    external: true
+    name: data
+  proxy:
+    external: true
+    name: proxy

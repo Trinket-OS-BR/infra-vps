@@ -14,3 +14,6 @@ deploy.log.tmp
 # Histórico de deploys de cada app na VPS (releases/ e .last-good): fica só no servidor.
 releases/
 .last-good
+
+# Mailer: produtos, remetentes e IDs de templates reais ficam só na VPS.
+/platform/mailer/products.yml

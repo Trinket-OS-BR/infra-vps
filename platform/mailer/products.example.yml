@@ -1,0 +1,37 @@
+# Modelo do products.yml (644, fora do Git; sem segredos: as chaves ficam no .env): um bloco por produto. Os IDs reais dos templates do Resend e o remetente
+# ficam só no products.yml da VPS. Com MAILER_MODE=simulation os IDs abaixo bastam: nada é enviado.
+products:
+  - id: palatto
+    enabled: true
+    credentialEnv: PALATTO_API_KEY
+    from: Palatto <no-reply@palatto.com.br>
+    defaultEmailLang: pt-BR
+    timezone: America/Sao_Paulo
+    perMinute: 60
+    ipPerMinute: 120
+    emails:
+      password-reset:
+        enabled: true
+        templates:
+          pt-BR: simulation-palatto-password-reset-pt
+          en: simulation-palatto-password-reset-en
+        requiredVariables: [place, reset_url, expires_minutes]
+        cooldownSeconds: 60
+        hourlyLimit: 5
+        title:
+          pt-BR: Redefinição de senha
+          en: Password reset
+        description:
+          pt-BR: Link para redefinir a senha de uma conta do painel ou do console.
+          en: Link to reset the password of a dashboard or console account.
+        variablesComplete: true
+        variables:
+          place:
+            pt-BR: Nome da loja, ou "Palatto" no console.
+            en: Store name, or "Palatto" in the console.
+          reset_url:
+            pt-BR: Link de redefinição, de uso único.
+            en: Single-use reset link.
+          expires_minutes:
+            pt-BR: Validade do link em minutos.
+            en: Link validity in minutes.

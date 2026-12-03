@@ -83,5 +83,31 @@ for p in "${products[@]}"; do
 	esac
 done
 
+# Mailer: a imagem sai do checkout local do mailer ($MAILER_SRC, padrão ../mailer), com a tag do commit, como na VPS
+# (lá ela chega por SSH). Modo simulation: nada é enviado. A chave do Palatto fica em $SECRETS/mailer-palatto.env.
+if [[ " ${products[*]} " == *" mailer "* ]]; then
+	src="${MAILER_SRC:-../mailer}"
+	[ -d "$src/.git" ] || { echo "falta o checkout do mailer em $src (MAILER_SRC)"; exit 1; }
+	tag=$(git -C "$src" rev-parse --short=12 HEAD)
+	[ -z "$(git -C "$src" status --porcelain)" ] || tag="$tag-dirty"
+	echo "==> platform/mailer (imagem platform-mailer:$tag)"
+	docker image inspect "platform-mailer:$tag" >/dev/null 2>&1 || docker build -q -t "platform-mailer:$tag" "$src" >/dev/null
+	if [ ! -f platform/mailer/.env ]; then
+		db=$(sed -n 's/^DATABASE_URL=//p' "$SECRETS/mailer-db.env")
+		redis=$(sed -n 's/^REDIS_URL=//p' "$SECRETS/mailer-redis.env")
+		palatto=$(hex 32)
+		(umask 077
+			printf 'IMAGE_TAG=%s\nMAILER_MODE=simulation\nDATABASE_URL=%s\nREDIS_URL=%s\nADMIN_API_KEY=%s\nPALATTO_API_KEY=%s\n' \
+				"$tag" "$db" "$redis" "$(hex 32)" "$palatto" > platform/mailer/.env
+			printf 'MAILER_URL=http://127.0.0.1:4136\nMAILER_API_KEY=%s\n' "$palatto" > "$SECRETS/mailer-palatto.env")
+		echo "  platform/mailer/.env gerado"
+	else
+		sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=$tag/" platform/mailer/.env
+	fi
+	[ -f platform/mailer/products.yml ] || install -m 644 platform/mailer/products.example.yml platform/mailer/products.yml
+	(cd platform/mailer && docker compose --profile migrate run --rm migrate >/dev/null && echo "  migrações aplicadas")
+	up mailer
+fi
+
 echo "réplica pronta. Segredos em $SECRETS (nomes dos serviços: platform-*; do host, 127.0.0.1 nas mesmas portas)."
 docker ps --filter name=^platform- --format '  {{.Names}}\t{{.Status}}'

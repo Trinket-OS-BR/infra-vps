@@ -1,0 +1,10 @@
+# Só para a réplica local (scripts/local-up.sh): publica a porta em 127.0.0.1 para as ferramentas do host.
+services:
+  mailer:
+    networks: [platform-local]
+    ports:
+      - "127.0.0.1:4136:4136"
+networks:
+  platform-local:
+    external: true
+    name: platform-local
