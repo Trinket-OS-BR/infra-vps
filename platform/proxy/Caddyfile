@@ -1,6 +1,9 @@
 # Um bloco por domínio. Nomes e e-mail vêm do .env (variáveis de ambiente do contêiner).
 {
 	email {$ACME_EMAIL}
+	on_demand_tls {
+		ask http://palatto-api-production:4150/internal/tls/ask
+	}
 }
 
 # Conjuntos de sites ligados por scripts/proxy-site.sh (copiados de sites-disponiveis/). Sem arquivos, não faz nada.
