@@ -1,0 +1,134 @@
+# Modelo do products.yml (644, fora do Git; sem segredos: as chaves ficam no .env): um bloco por produto. Os templates
+# são aliases do Resend (pasta "Palatto" na conta), publicados; o bloco `emails` do Palatto é gerado por mail/build.mjs no
+# repositório do Palatto (mail/products.emails.yml). Com MAILER_MODE=simulation nada é enviado.
+products:
+  - id: palatto
+    enabled: true
+    credentialEnv: PALATTO_API_KEY
+    from: Palatto <no-reply@palatto.com.br>
+    defaultEmailLang: pt-BR
+    timezone: America/Sao_Paulo
+    perMinute: 60
+    ipPerMinute: 120
+    emails:
+      password-reset:
+        enabled: true
+        templates:
+          pt-BR: palatto-password-reset-pt-br
+          en: palatto-password-reset-en
+          es: palatto-password-reset-es
+        requiredVariables:
+          - place
+          - store_logo_url
+          - reset_url
+          - expires_minutes
+        cooldownSeconds: 60
+        hourlyLimit: 5
+      invoice-issued:
+        enabled: true
+        templates:
+          pt-BR: palatto-invoice-issued-pt-br
+          en: palatto-invoice-issued-en
+          es: palatto-invoice-issued-es
+        requiredVariables:
+          - place
+          - store_logo_url
+          - invoice_number
+          - period
+          - total
+          - due_date
+          - invoice_url
+        cooldownSeconds: 0
+        hourlyLimit: 20
+      invoice-overdue:
+        enabled: true
+        templates:
+          pt-BR: palatto-invoice-overdue-pt-br
+          en: palatto-invoice-overdue-en
+          es: palatto-invoice-overdue-es
+        requiredVariables:
+          - place
+          - store_logo_url
+          - invoice_number
+          - total
+          - due_date
+          - block_date
+          - invoice_url
+        cooldownSeconds: 0
+        hourlyLimit: 20
+      access-blocked:
+        enabled: true
+        templates:
+          pt-BR: palatto-access-blocked-pt-br
+          en: palatto-access-blocked-en
+          es: palatto-access-blocked-es
+        requiredVariables:
+          - place
+          - store_logo_url
+          - invoice_number
+          - total
+          - due_date
+          - invoice_url
+        cooldownSeconds: 0
+        hourlyLimit: 20
+      payment-confirmed:
+        enabled: true
+        templates:
+          pt-BR: palatto-payment-confirmed-pt-br
+          en: palatto-payment-confirmed-en
+          es: palatto-payment-confirmed-es
+        requiredVariables:
+          - place
+          - store_logo_url
+          - invoice_number
+          - paid_amount
+          - paid_date
+          - invoice_url
+        cooldownSeconds: 0
+        hourlyLimit: 20
+      plan-change-released:
+        enabled: true
+        templates:
+          pt-BR: palatto-plan-change-released-pt-br
+          en: palatto-plan-change-released-en
+          es: palatto-plan-change-released-es
+        requiredVariables:
+          - place
+          - store_logo_url
+          - item_name
+          - amount
+          - invoice_number
+          - due_date
+          - new_monthly
+          - invoice_url
+        cooldownSeconds: 0
+        hourlyLimit: 20
+      plan-change-scheduled:
+        enabled: true
+        templates:
+          pt-BR: palatto-plan-change-scheduled-pt-br
+          en: palatto-plan-change-scheduled-en
+          es: palatto-plan-change-scheduled-es
+        requiredVariables:
+          - place
+          - store_logo_url
+          - item_name
+          - effective_date
+          - new_monthly
+          - plan_url
+        cooldownSeconds: 0
+        hourlyLimit: 20
+      plan-change-rejected:
+        enabled: true
+        templates:
+          pt-BR: palatto-plan-change-rejected-pt-br
+          en: palatto-plan-change-rejected-en
+          es: palatto-plan-change-rejected-es
+        requiredVariables:
+          - place
+          - store_logo_url
+          - item_name
+          - reason
+          - plan_url
+        cooldownSeconds: 0
+        hourlyLimit: 20

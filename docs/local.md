@@ -3,7 +3,7 @@
 Para testar uma app como ela roda na VPS: os mesmos `compose.yaml` de `platform/`, as mesmas redes (`data` interna e `proxy`), os mesmos nomes de contêiner, as mesmas portas e os mesmos scripts de criação de banco, usuário Redis, vhost e organização.
 
 ```bash
-scripts/local-up.sh            # sobe PostgreSQL, Redis, RabbitMQ, OpenObserve e Evolution; cria palatto e mailer
+scripts/local-up.sh            # sobe PostgreSQL, Redis, RabbitMQ, OpenObserve, Evolution e Mailer; cria palatto e mailer
 scripts/local-up.sh palatto    # só os recursos de um produto
 scripts/local-down.sh          # para tudo e mantém os dados
 scripts/local-down.sh --purge  # apaga volumes, .env, segredos e redes
@@ -27,8 +27,11 @@ scripts/local-down.sh --purge  # apaga volumes, .env, segredos e redes
 | RabbitMQ (AMQP / gestão) | `platform-rabbitmq:4132` / `4134` | `127.0.0.1:4132` / `4134` |
 | OpenObserve | `platform-openobserve:4140` | `http://127.0.0.1:4140` |
 | Evolution | `platform-evolution:4135` | `http://127.0.0.1:4135` |
+| Mailer | `platform-mailer:4136` | `http://127.0.0.1:4136` |
 
 Os arquivos de credenciais de cada produto (`<produto>-db.env`, `-redis.env`, `-rabbitmq.env`, `-observability.env`) usam o nome do contêiner, como na VPS. Uma app que roda no host troca `platform-<serviço>` por `127.0.0.1`; uma app em contêiner entra na rede `data` e usa os arquivos como estão.
+
+O mailer roda em modo `simulation` (nada é enviado), com a imagem construída do checkout em `$MAILER_SRC` (padrão `../mailer`) e a tag do commit, como na VPS. A chave do Palatto e o endereço ficam em `~/.config/infra-local/mailer-palatto.env`.
 
 Os testes de isolamento (`scripts/redis-selftest.sh`, `rabbitmq-selftest.sh`, `observability-selftest.sh`) rodam na réplica do mesmo jeito que na VPS.
 
