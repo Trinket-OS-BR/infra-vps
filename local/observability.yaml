@@ -1,0 +1,11 @@
+# Só para a réplica local (scripts/local-up.sh): publica a porta em 127.0.0.1 para as ferramentas do host.
+# A rede data é interna e não publica portas; por isso o serviço também entra na rede platform-local.
+services:
+  openobserve:
+    networks: [platform-local]
+    ports:
+      - "127.0.0.1:4140:4140"
+networks:
+  platform-local:
+    external: true
+    name: platform-local

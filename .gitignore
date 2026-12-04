@@ -10,3 +10,10 @@ deploy.log.tmp
 .deploy.lock
 # Sites ligados na VPS: cópias feitas por scripts/proxy-site.sh a partir de sites-disponiveis/.
 /platform/proxy/sites/
+
+# Histórico de deploys de cada app na VPS (releases/ e .last-good): fica só no servidor.
+releases/
+.last-good
+
+# Mailer: produtos, remetentes e IDs de templates reais ficam só na VPS.
+/platform/mailer/products.yml
