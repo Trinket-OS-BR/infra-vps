@@ -83,7 +83,8 @@ processors:
           - set(log.attributes["merchant_source"], "subdomain") where log.attributes["merchant_source"] == nil and log.attributes["merchant_slug"] != nil
           # Classificação (a última regra que casa vale). alert_exclude marca o que não entra nos alertas de comportamento.
           - set(log.attributes["traffic_class"], "page")
-          - set(log.attributes["traffic_class"], "api") where IsMatch(log.attributes["path"], "^/api(/|$)")
+          # /_serverFn/ são as chamadas de dados do TanStack Start (server functions): API, não página.
+          - set(log.attributes["traffic_class"], "api") where IsMatch(log.attributes["path"], "^/(api(/|$)|_serverFn/)")
           - set(log.attributes["traffic_class"], "crawl_meta") where IsMatch(log.attributes["path"], "^/(robots\\.txt|sitemap\\.xml|llms(-full)?\\.txt|\\.well-known/.*)$")
           - set(log.attributes["traffic_class"], "static") where IsMatch(log.attributes["path"], "^/(assets|_build|brand|fonts|images|icons)/") or IsMatch(log.attributes["path"], "\\.(js|mjs|css|map|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|webmanifest)$")
           - set(log.attributes["traffic_class"], "prefetch") where IsMatch(log.attributes["sec_purpose"], "prefetch")
