@@ -37,6 +37,8 @@ apps/pea/production/api
 apps/pea/production/web
 # O proxy vem por último: só recebe tráfego de quem já está de pé. Exige platform/proxy/.env.
 platform/proxy
+# Coletor do access log da Palatto: lê o volume do proxy (por isso depois dele). Exige platform/otel-collector/.env.
+platform/otel-collector
 # Palatto: exige .env e .env.production em cada pasta (o deploy do CI grava os dois); API e Factor leem /srv/secrets/palatto.env.
 # A API sobe primeiro (as telas dependem dela). Migração do compose único: docs/palatto.md.
 apps/palatto/production/api
