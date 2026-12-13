@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 MARCA_HEALTH = "# healthcheck: definido no Dockerfile"
-FAIXA_APP = range(4100, 4130)
+FAIXA_APP = [*range(4100, 4130), *range(4150, 4160)]  # 4150–4159: Palatto (docs/padroes.md)
 FAIXA_PLATAFORMA = range(4130, 4150)
 
 
@@ -138,7 +138,7 @@ def main():
                     n = int(str(porta).split("/")[0])
                     faixa = FAIXA_PLATAFORMA if plataforma else FAIXA_APP
                     if n not in faixa:
-                        problemas.append(f"[{svc}] porta {n} fora da faixa {faixa.start}-{faixa.stop - 1}")
+                        problemas.append(f"[{svc}] porta {n} fora da faixa {min(faixa)}-{max(faixa)}")
                     if not re.search(rf"\b{n}\b", padroes):
                         problemas.append(f"[{svc}] porta {n} não registrada em docs/padroes.md")
                     if n in portas and portas[n] != rel:

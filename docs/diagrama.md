@@ -50,7 +50,7 @@ flowchart LR
 | evolution | `platform/evolution` | data, proxy | 4135 | não |
 | mailer | `platform/mailer` | data, proxy | 4136 | não |
 | observability / openobserve | `platform/observability` | data, proxy | 4140, 4141 | não |
-| app (um por produto e serviço) | `apps/<produto>/production/<serviço>` | proxy, data | 4100–4129 | não |
+| app (um por produto e serviço) | `apps/<produto>/production/<serviço>` | proxy, data | 4100–4129 (Palatto: 4150–4159) | não |
 
 ## 2. CI/CD (do push ao ar)
 
@@ -130,3 +130,4 @@ Veja a [Wiki](https://github.com/Trinket-OS-BR/infra-vps/wiki), páginas 1 a 18.
 | 2026-11-01 | Portfólio (antoniobsilva.com.br) ganha receita em `apps/portfolio/production/web` (porta 4122): Caddy servindo arquivos estáticos, só rede `proxy`, sem dados nem API; bloco do proxy em `sites-disponiveis/portfolio.caddy` (desligado até o DNS apontar). |
 | 2026-11-01 | Portfólio envia um trace por requisição ao OpenObserve (organização `portfolio`, gRPC na 4141, pela rede `data`); credenciais em `/srv/secrets/portfolio-web-observability.env`. |
 | 2026-11-02 | System Fix deixa de ser só a landing page: o gateway em `apps/systemfix/production/web` (4123) serve a landing page em `/` e encaminha as demais rotas ao painel `apps/systemfix/production/app` (4126), que fala com a API `apps/systemfix/production/api` (4127) pela rede `data`, com PostgreSQL (papel restrito) e Redis (usuário `systemfix`, chaves `systemfix:*`). Migração manual por perfil `migrate`. Passo a passo em `docs/systemfix.md`. |
+| 2026-12-13 | Palatto sai do compose único com imagens enviadas por SSH (`deploy/ship.sh`) e passa ao padrão: seis pastas em `apps/palatto/production/` (api 4150, web 4151, console 4152, factor 4153, insights 4154, frame 4155), imagens no GHCR e `deploy-service.sh` pelo workflow manual do repositório, na ordem api, factor, web, console, insights, frame. Credenciais em `/srv/secrets/palatto.env`; o volume de uploads anterior é reaproveitado. Passo a passo em `docs/palatto.md`. |
