@@ -1,0 +1,104 @@
+# Coletor da plataforma: access log dos hosts da Palatto -> OpenObserve (organização palatto, stream caddy_access).
+# O Caddy já grava só o necessário (sem headers, cookies, query string nem corpo; ver palatto_access_log no site da
+# Palatto). Aqui os campos viram atributos planos, com classificação para separar o tráfego que não entra nos alertas.
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:4142
+  file_storage:
+    directory: /var/lib/otelcol
+    create_directory: true
+
+receivers:
+  file_log/palatto:
+    include: [/caddy-data/logs/palatto-access.log]
+    # Começa do fim só na primeira vez; depois segue o checkpoint em file_storage (restart não perde nem repete).
+    start_at: end
+    storage: file_storage
+    max_log_size: 64KiB
+    operators:
+      - type: json_parser
+        parse_to: attributes
+        timestamp:
+          parse_from: attributes.ts
+          layout_type: epoch
+          layout: s.ns
+
+processors:
+  memory_limiter:
+    check_interval: 2s
+    limit_mib: 200
+    spike_limit_mib: 40
+  transform/palatto:
+    error_mode: ignore
+    log_statements:
+      - context: resource
+        statements:
+          - set(resource.attributes["service.name"], "caddy")
+          - set(resource.attributes["deployment.environment"], "production")
+      - context: log
+        statements:
+          # Campos da requisição, planos.
+          - set(log.cache["req"], log.attributes["request"])
+          - set(log.attributes["host"], log.cache["req"]["host"])
+          - set(log.attributes["method"], log.cache["req"]["method"])
+          - set(log.attributes["proto"], log.cache["req"]["proto"])
+          - set(log.attributes["peer_ip"], log.cache["req"]["remote_ip"])
+          - set(log.attributes["path"], log.cache["req"]["uri"])
+          - set(log.attributes["path"], Substring(log.attributes["path"], 0, 512)) where Len(log.attributes["path"]) > 512
+          - set(log.attributes["user_agent"], "") where log.attributes["user_agent"] == nil
+          - set(log.attributes["sec_purpose"], "") where log.attributes["sec_purpose"] == nil
+          - set(log.attributes["sec_purpose"], log.attributes["purpose"]) where log.attributes["sec_purpose"] == "" and log.attributes["purpose"] != nil and log.attributes["purpose"] != ""
+          # IP real: o Caddy só preenche visitor_ip com CF-Connecting-IP quando a conexão vem de uma faixa da Cloudflare.
+          - set(log.attributes["client_ip"], log.attributes["visitor_ip"]) where log.attributes["visitor_ip"] != nil and log.attributes["visitor_ip"] != ""
+          - set(log.attributes["client_ip"], log.attributes["peer_ip"]) where log.attributes["client_ip"] == nil
+          - set(log.attributes["via_cloudflare"], true) where log.attributes["via_cloudflare"] == "true"
+          - set(log.attributes["via_cloudflare"], false) where log.attributes["via_cloudflare"] != true
+          # /delivery/{cidade}/{lojista}; /delivery/descobrir|discover/... são outra página, não uma cidade.
+          - merge_maps(log.attributes, ExtractPatterns(log.attributes["path"], "^/delivery/(?P<city_slug>[a-z0-9-]+)/(?P<merchant_slug>[a-z0-9-]+)"), "upsert") where IsMatch(log.attributes["path"], "^/delivery/[a-z0-9-]+/[a-z0-9-]+") and not IsMatch(log.attributes["path"], "^/delivery/(descobrir|discover)/")
+          # Classificação (a última regra que casa vale). alert_exclude marca o que não entra nos alertas de comportamento.
+          - set(log.attributes["traffic_class"], "page")
+          - set(log.attributes["traffic_class"], "api") where IsMatch(log.attributes["path"], "^/api(/|$)")
+          - set(log.attributes["traffic_class"], "crawl_meta") where IsMatch(log.attributes["path"], "^/(robots\\.txt|sitemap\\.xml|llms(-full)?\\.txt|\\.well-known/.*)$")
+          - set(log.attributes["traffic_class"], "static") where IsMatch(log.attributes["path"], "^/(assets|_build|brand|fonts|images|icons)/") or IsMatch(log.attributes["path"], "\\.(js|mjs|css|map|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|webmanifest)$")
+          - set(log.attributes["traffic_class"], "prefetch") where IsMatch(log.attributes["sec_purpose"], "prefetch")
+          - set(log.attributes["traffic_class"], "health") where IsMatch(log.attributes["path"], "^/(api/health|healthz|actuator/health|api/v1/health)$") or IsMatch(log.attributes["user_agent"], "(?i)(better ?stack|better ?uptime|uptimerobot|cloudflare-(traffic-manager|healthchecks)|pingdom|statuscake|kube-probe)")
+          - set(log.attributes["traffic_class"], "integration") where IsMatch(log.attributes["path"], "^/(webhooks/resend|api/v1/platform/webhooks/evolution|api/v1/admin/integrations/whatsapp/bot/webhook/sync|internal/)")
+          - set(log.attributes["traffic_class"], "internal") where log.attributes["via_cloudflare"] == false and IsMatch(log.attributes["client_ip"], "^(10\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|192\\.168\\.|127\\.|::1$|f[cd][0-9a-f]{2}:)")
+          - set(log.attributes["alert_exclude"], IsMatch(log.attributes["traffic_class"], "^(static|prefetch|health|integration|internal)$"))
+          # Só os campos combinados seguem; o resto do registro do Caddy fica para trás.
+          - delete_key(log.attributes, "user_agent") where log.attributes["user_agent"] == ""
+          - delete_key(log.attributes, "sec_purpose") where log.attributes["sec_purpose"] == ""
+          - set(log.body, Concat([log.attributes["method"], log.attributes["host"], log.attributes["path"]], " "))
+          - keep_keys(log.attributes, ["client_ip", "peer_ip", "via_cloudflare", "host", "method", "path", "proto", "status", "size", "duration", "user_agent", "sec_purpose", "city_slug", "merchant_slug", "item_id", "tab", "traffic_class", "alert_exclude"])
+
+exporters:
+  otlp_http/palatto:
+    logs_endpoint: http://platform-openobserve:4140/api/3MNCLyQrQXsjKkOWtk37YUPzWcR/v1/logs
+    headers:
+      Authorization: ${env:PALATTO_OO_AUTH}
+      stream-name: caddy_access
+    compression: gzip
+    timeout: 10s
+    retry_on_failure:
+      enabled: true
+      max_elapsed_time: 30m
+    sending_queue:
+      enabled: true
+      storage: file_storage
+      queue_size: 5000
+      batch:
+        flush_timeout: 5s
+        min_size: 500
+
+service:
+  extensions: [health_check, file_storage]
+  telemetry:
+    logs:
+      level: warn
+    metrics:
+      level: none
+  pipelines:
+    logs/palatto:
+      receivers: [file_log/palatto]
+      processors: [memory_limiter, transform/palatto]
+      exporters: [otlp_http/palatto]

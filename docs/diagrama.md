@@ -23,6 +23,7 @@ flowchart LR
       redis[("platform-redis<br/>:4131 · 1 usuário ACL por produto")]
       rabbit[("platform-rabbitmq (no ar)<br/>AMQP 4132 · STOMP 4133 · 1 vhost por produto")]
       obs[("platform-openobserve (no ar)<br/>:4140 · 1 organização por produto")]
+      otel["platform-otel-collector<br/>:4142 (health) · access log da Palatto"]
       evo["platform-evolution<br/>:4135 · WhatsApp compartilhado"]
       mailer["platform-mailer<br/>:4136 · e-mails transacionais · 1 chave por produto"]
     end
@@ -35,6 +36,8 @@ flowchart LR
     app -.->|"HTTP (rede data, chave do produto)"| mailer
     mailer -->|"DATABASE_URL e REDIS_URL (prefixo mailer:)"| postgres
     proxy -->|"painel (já autenticado pelo Zero Trust, mais o login do OpenObserve)"| obs
+    proxy -.->|"access log dos hosts da Palatto (arquivo no volume do proxy)"| otel
+    otel -->|"OTLP, organização palatto, stream caddy_access"| obs
   end
 
   app -->|"arquivos enviados (credencial própria)"| r2[("Cloudflare R2<br/>uploads dos apps · opcional")]
@@ -50,6 +53,7 @@ flowchart LR
 | evolution | `platform/evolution` | data, proxy | 4135 | não |
 | mailer | `platform/mailer` | data, proxy | 4136 | não |
 | observability / openobserve | `platform/observability` | data, proxy | 4140, 4141 | não |
+| otel-collector | `platform/otel-collector` | data | 4142 | não |
 | app (um por produto e serviço) | `apps/<produto>/production/<serviço>` | proxy, data | 4100–4129 (Palatto: 4150–4159) | não |
 
 ## 2. CI/CD (do push ao ar)

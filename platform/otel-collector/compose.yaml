@@ -1,0 +1,60 @@
+# Coletor OpenTelemetry da plataforma (platform-otel-collector). Hoje só lê o access log dos hosts da Palatto, que o proxy
+# grava em /data/logs/palatto-access.log (volume do proxy, montado aqui só para leitura), estrutura os campos e envia por
+# OTLP ao OpenObserve: organização palatto, stream caddy_access. Não escuta nada além do health_check (4142, interno).
+# O checkpoint de leitura e a fila de envio ficam no volume platform-otel-collector-data: um restart não perde nem repete.
+#
+# Segredo só na VPS, em platform/otel-collector/.env (600): PALATTO_OO_AUTH, o mesmo Authorization de envio do Palatto
+# (modelo em .env.example). Gerar a partir das credenciais que já existem, sem imprimir:
+#   (umask 077; printf 'PALATTO_OO_AUTH=%s\n' "$(sed -n 's/^OTEL_EXPORTER_OTLP_HEADERS=Authorization=//p' \
+#     /srv/secrets/palatto-observability.env | sed 's/%20/ /')" > platform/otel-collector/.env)
+# Imagem construída aqui (Dockerfile: coletor contrib 0.167.0 + busybox para o healthcheck): docker compose build.
+name: platform-otel-collector
+
+services:
+  otel-collector:
+    build: .
+    image: platform-otel-collector:0.167.0
+    container_name: platform-otel-collector
+    restart: unless-stopped
+    init: true
+    # Grupo 0 para ler o log do Caddy (root, modo 0640), sem rodar como root.
+    user: "10001:0"
+    env_file: [.env]
+    command: ["--config=/etc/otelcol/config.yaml"]
+    expose: ["4142"]
+    volumes:
+      - ./config.yaml:/etc/otelcol/config.yaml:ro
+      - platform-proxy-data:/caddy-data:ro
+      - platform-otel-collector-data:/var/lib/otelcol
+    networks: [data]
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 128
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "/bin/busybox", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:4142/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    labels:
+      app.product: platform
+      app.service: otel-collector
+      app.environment: production
+
+volumes:
+  platform-otel-collector-data:
+    name: platform-otel-collector-data
+  # Volume do proxy (platform/proxy), criado por ele com o nome do projeto Compose.
+  platform-proxy-data:
+    external: true
+    name: platform-proxy_platform-proxy-data
+
+networks:
+  data:
+    external: true
+    name: data
