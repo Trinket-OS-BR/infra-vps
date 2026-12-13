@@ -55,18 +55,30 @@ organização palatto (`3MNCLyQrQXsjKkOWtk37YUPzWcR`), stream `caddy_access`.
 
 | Campo | Origem |
 |---|---|
-| `client_ip` | `CF-Connecting-IP` só quando a conexão vem de uma faixa da Cloudflare; senão o IP da conexão (`peer_ip`) |
+| `client_ip` | `CF-Connecting-IP` (IPv4 ou IPv6) só quando a conexão vem de uma faixa da Cloudflare e o valor é um IP válido; senão o IP da conexão (`peer_ip`) |
+| `ip_source` | `cloudflare` (header válido), `cloudflare_invalid` (veio da Cloudflare com header ausente, vazio ou inválido: `client_ip` é o IP da borda) ou `direct` (fora da Cloudflare: header ignorado) |
 | `via_cloudflare`, `peer_ip` | se a conexão veio da Cloudflare e o endereço dela |
 | `host`, `method`, `path`, `proto`, `status`, `size`, `duration` (segundos) | requisição e resposta; `path` sem query string, até 512 caracteres |
 | `user_agent`, `sec_purpose` | headers `User-Agent` e `Sec-Purpose` (ou `Purpose`) |
 | `city_slug`, `merchant_slug` | `/delivery/{cidade}/{lojista}` (fora `/delivery/descobrir` e `/delivery/discover`) |
+| `merchant_slug` (loja em subdomínio), `merchant_source` | `{lojista}.palatto.com.br`, fora os subdomínios da plataforma (`TenantSlug.RESERVED` da API mais `factor`); `merchant_source` diz `path` ou `subdomain` |
 | `item_id`, `tab` | parâmetros `item` (só UUID) e `tab` (só slug curto), em qualquer ordem |
 | `traffic_class` | `page`, `api`, `crawl_meta` (robots, sitemap, llms.txt), `static`, `prefetch`, `health`, `integration` (webhooks), `internal` (rede privada, sem Cloudflare) |
 | `alert_exclude` | `true` para `static`, `prefetch`, `health`, `integration` e `internal` |
 
 Nunca são gravados: headers da requisição e da resposta (cookies, `Authorization`), query string, corpo.
+É só observação: nada bloqueia visitantes automaticamente.
 
-- **Rotação:** pelo próprio Caddy, a cada 100 MiB, com gzip; guarda 30 dias, no máximo 120 arquivos (teto de ~1,5 GB).
+- **Acesso do coletor:** monta só o subdiretório `logs` do volume do proxy (`volume.subpath`), só para leitura; os
+  certificados e chaves do Caddy (`/data/caddy`) não ficam visíveis. O Caddy cria o diretório com `dir_mode 0750` e o
+  arquivo com `0640`; o coletor lê pelo grupo 0, sem rodar como root.
+- **Queda do OpenObserve:** a fila persistente (64 MiB, cerca de 150 mil registros) guarda o que já foi lido; cheia, ela
+  bloqueia e a leitura pausa, e o restante espera nos arquivos do Caddy. Os arquivos rotacionados ficam sem gzip de
+  propósito: o coletor também os lê (`palatto-access*.log`) e, pela impressão digital, continua de onde parou. Testado
+  com 10 rotações e restart do coletor durante a queda: nada perdido, nada repetido. Único caso com perda: reiniciar o
+  coletor enquanto a fila está cheia descarta o lote que estava sendo lido (até ~100 linhas).
+
+- **Rotação:** pelo próprio Caddy, a cada 100 MiB, sem gzip; guarda 30 dias, no máximo 40 arquivos (teto de 4 GB).
 - **Retenção no OpenObserve:** 30 dias no stream `caddy_access` (a retenção global é 14).
 - **Faixas da Cloudflare:** fixas no `palatto.caddy` (conferidas em 13/12/2026 em cloudflare.com/ips). Rever a cada 6 meses.
 - **Limite:** o *preload* por intenção do roteador (`defaultPreload: "intent"`) não manda header próprio e aparece como `api`/`page`; só o prefetch do navegador (`Sec-Purpose`) é marcado.

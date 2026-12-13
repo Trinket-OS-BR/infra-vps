@@ -1,20 +1,35 @@
 # Coletor da plataforma: access log dos hosts da Palatto -> OpenObserve (organização palatto, stream caddy_access).
 # O Caddy já grava só o necessário (sem headers, cookies, query string nem corpo; ver palatto_access_log no site da
 # Palatto). Aqui os campos viram atributos planos, com classificação para separar o tráfego que não entra nos alertas.
+# Só observa: nada aqui bloqueia visitantes.
 extensions:
   health_check:
     endpoint: 0.0.0.0:4142
   file_storage:
     directory: /var/lib/otelcol
     create_directory: true
+    # Devolve ao disco o espaço da fila depois que ela esvazia (por exemplo, após uma queda do OpenObserve).
+    compaction:
+      on_start: true
+      on_rebound: true
+      directory: /var/lib/otelcol
 
 receivers:
   file_log/palatto:
-    include: [/caddy-data/logs/palatto-access.log]
+    # Só o diretório de logs do proxy está montado (subpath do volume): certificados e chaves ficam de fora.
+    # Inclui os arquivos já rotacionados (o Caddy não os comprime): reconhecidos pela impressão digital, continuam de
+    # onde pararam, então uma rotação durante uma queda do OpenObserve não perde nem repete registros.
+    include: [/caddy-logs/palatto-access*.log]
     # Começa do fim só na primeira vez; depois segue o checkpoint em file_storage (restart não perde nem repete).
     start_at: end
     storage: file_storage
     max_log_size: 64KiB
+    # Se o memory_limiter recusar um lote, tenta de novo sem descartar (o lote ainda não passou pela transformação).
+    retry_on_failure:
+      enabled: true
+      initial_interval: 1s
+      max_interval: 30s
+      max_elapsed_time: 0s
     operators:
       - type: json_parser
         parse_to: attributes
@@ -39,7 +54,8 @@ processors:
         statements:
           # Campos da requisição, planos.
           - set(log.cache["req"], log.attributes["request"])
-          - set(log.attributes["host"], log.cache["req"]["host"])
+          - set(log.attributes["host"], ToLowerCase(log.cache["req"]["host"]))
+          - replace_pattern(log.attributes["host"], ":[0-9]+$", "")
           - set(log.attributes["method"], log.cache["req"]["method"])
           - set(log.attributes["proto"], log.cache["req"]["proto"])
           - set(log.attributes["peer_ip"], log.cache["req"]["remote_ip"])
@@ -48,13 +64,23 @@ processors:
           - set(log.attributes["user_agent"], "") where log.attributes["user_agent"] == nil
           - set(log.attributes["sec_purpose"], "") where log.attributes["sec_purpose"] == nil
           - set(log.attributes["sec_purpose"], log.attributes["purpose"]) where log.attributes["sec_purpose"] == "" and log.attributes["purpose"] != nil and log.attributes["purpose"] != ""
-          # IP real: o Caddy só preenche visitor_ip com CF-Connecting-IP quando a conexão vem de uma faixa da Cloudflare.
-          - set(log.attributes["client_ip"], log.attributes["visitor_ip"]) where log.attributes["visitor_ip"] != nil and log.attributes["visitor_ip"] != ""
+          # IP real. O Caddy marca ip_source: cloudflare (conexão de uma faixa da Cloudflare com CF-Connecting-IP válido,
+          # em visitor_ip), cloudflare_invalid (da Cloudflare, header ausente ou inválido) ou direct (header ignorado).
+          # Aqui o valor é conferido de novo; sem um IP válido, client_ip fica com o IP da conexão.
+          - set(log.attributes["ip_source"], "direct") where log.attributes["ip_source"] == nil
+          - set(log.attributes["ip_source"], "cloudflare_invalid") where log.attributes["ip_source"] == "cloudflare" and (log.attributes["visitor_ip"] == nil or not IsMatch(log.attributes["visitor_ip"], "^(((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])|[0-9A-Fa-f]{0,4}(:[0-9A-Fa-f]{0,4}){2,7})$"))
+          - set(log.attributes["client_ip"], log.attributes["visitor_ip"]) where log.attributes["ip_source"] != "cloudflare_invalid" and log.attributes["visitor_ip"] != nil and log.attributes["visitor_ip"] != ""
           - set(log.attributes["client_ip"], log.attributes["peer_ip"]) where log.attributes["client_ip"] == nil
-          - set(log.attributes["via_cloudflare"], true) where log.attributes["via_cloudflare"] == "true"
-          - set(log.attributes["via_cloudflare"], false) where log.attributes["via_cloudflare"] != true
+          - set(log.attributes["via_cloudflare"], true) where log.attributes["ip_source"] != "direct"
+          - set(log.attributes["via_cloudflare"], false) where log.attributes["ip_source"] == "direct"
           # /delivery/{cidade}/{lojista}; /delivery/descobrir|discover/... são outra página, não uma cidade.
           - merge_maps(log.attributes, ExtractPatterns(log.attributes["path"], "^/delivery/(?P<city_slug>[a-z0-9-]+)/(?P<merchant_slug>[a-z0-9-]+)"), "upsert") where IsMatch(log.attributes["path"], "^/delivery/[a-z0-9-]+/[a-z0-9-]+") and not IsMatch(log.attributes["path"], "^/delivery/(descobrir|discover)/")
+          - set(log.attributes["merchant_source"], "path") where log.attributes["merchant_slug"] != nil
+          # Loja no próprio subdomínio ({lojista}.palatto.com.br). Subdomínios da plataforma não são lojas: a lista é a
+          # TenantSlug.RESERVED da API mais factor (host próprio no proxy); o formato é o TenantSlug.PATTERN.
+          - merge_maps(log.cache, ExtractPatterns(log.attributes["host"], "^(?P<subdomain>[a-z0-9-]+)\\.palatto\\.com\\.br$"), "upsert") where IsMatch(log.attributes["host"], "^[a-z0-9-]+\\.palatto\\.com\\.br$")
+          - set(log.attributes["merchant_slug"], log.cache["subdomain"]) where log.attributes["merchant_slug"] == nil and log.cache["subdomain"] != nil and IsMatch(log.cache["subdomain"], "^[a-z][a-z0-9-]{1,30}[a-z0-9]$") and not IsMatch(log.cache["subdomain"], "^(www|app|admin|api|console|mail|static|cdn|insights|growth|frame|platform|factor)$")
+          - set(log.attributes["merchant_source"], "subdomain") where log.attributes["merchant_source"] == nil and log.attributes["merchant_slug"] != nil
           # Classificação (a última regra que casa vale). alert_exclude marca o que não entra nos alertas de comportamento.
           - set(log.attributes["traffic_class"], "page")
           - set(log.attributes["traffic_class"], "api") where IsMatch(log.attributes["path"], "^/api(/|$)")
@@ -69,7 +95,7 @@ processors:
           - delete_key(log.attributes, "user_agent") where log.attributes["user_agent"] == ""
           - delete_key(log.attributes, "sec_purpose") where log.attributes["sec_purpose"] == ""
           - set(log.body, Concat([log.attributes["method"], log.attributes["host"], log.attributes["path"]], " "))
-          - keep_keys(log.attributes, ["client_ip", "peer_ip", "via_cloudflare", "host", "method", "path", "proto", "status", "size", "duration", "user_agent", "sec_purpose", "city_slug", "merchant_slug", "item_id", "tab", "traffic_class", "alert_exclude"])
+          - keep_keys(log.attributes, ["client_ip", "peer_ip", "ip_source", "via_cloudflare", "host", "method", "path", "proto", "status", "size", "duration", "user_agent", "sec_purpose", "city_slug", "merchant_slug", "merchant_source", "item_id", "tab", "traffic_class", "alert_exclude"])
 
 exporters:
   otlp_http/palatto:
@@ -79,14 +105,22 @@ exporters:
       stream-name: caddy_access
     compression: gzip
     timeout: 10s
+    # Erro temporário (OpenObserve fora, 5xx, 429): tenta de novo sem prazo. Erro permanente (4xx) descarta o lote.
     retry_on_failure:
       enabled: true
-      max_elapsed_time: 30m
+      initial_interval: 5s
+      max_interval: 60s
+      max_elapsed_time: 0s
+    # Fila persistente com teto de 64 MiB (cerca de 150 mil registros). Cheia, ela bloqueia em vez de recusar: a leitura
+    # do arquivo pausa e o restante espera no próprio log do Caddy (o buffer de 30 dias), sem descarte nem reprocessamento.
     sending_queue:
       enabled: true
       storage: file_storage
-      queue_size: 5000
+      sizer: bytes
+      queue_size: 67108864
+      block_on_overflow: true
       batch:
+        sizer: items
         flush_timeout: 5s
         min_size: 500
 

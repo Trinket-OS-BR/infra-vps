@@ -1,6 +1,8 @@
 # Coletor OpenTelemetry da plataforma (platform-otel-collector). Hoje só lê o access log dos hosts da Palatto, que o proxy
-# grava em /data/logs/palatto-access.log (volume do proxy, montado aqui só para leitura), estrutura os campos e envia por
-# OTLP ao OpenObserve: organização palatto, stream caddy_access. Não escuta nada além do health_check (4142, interno).
+# grava em /data/logs/palatto-access.log, estrutura os campos e envia por OTLP ao OpenObserve: organização palatto,
+# stream caddy_access. Do volume do proxy só o subdiretório logs é montado, só para leitura: certificados e chaves
+# privadas do Caddy (/data/caddy) não ficam visíveis. Não escuta nada além do health_check (4142, interno).
+# Antes do primeiro up, o diretório precisa existir: docker exec platform-proxy mkdir -m 0750 -p /data/logs
 # O checkpoint de leitura e a fila de envio ficam no volume platform-otel-collector-data: um restart não perde nem repete.
 #
 # Segredo só na VPS, em platform/otel-collector/.env (600): PALATTO_OO_AUTH, o mesmo Authorization de envio do Palatto
@@ -24,7 +26,13 @@ services:
     expose: ["4142"]
     volumes:
       - ./config.yaml:/etc/otelcol/config.yaml:ro
-      - platform-proxy-data:/caddy-data:ro
+      - type: volume
+        source: platform-proxy-data
+        target: /caddy-logs
+        read_only: true
+        volume:
+          subpath: logs
+          nocopy: true
       - platform-otel-collector-data:/var/lib/otelcol
     networks: [data]
     mem_limit: 256m
