@@ -1,0 +1,13 @@
+# Só para a réplica local (scripts/local-up.sh): publica a porta em 127.0.0.1 para o navegador do host.
+# Sem Caddy na frente, o Kiwi roda em http://localhost:4137 sem o redirecionamento para HTTPS.
+services:
+  tcms:
+    environment:
+      KIWI_SSL_REDIRECT: "false"
+    networks: [platform-local]
+    ports:
+      - "127.0.0.1:4137:4137"
+networks:
+  platform-local:
+    external: true
+    name: platform-local

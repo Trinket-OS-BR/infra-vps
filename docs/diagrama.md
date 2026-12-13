@@ -25,6 +25,7 @@ flowchart LR
       obs[("platform-openobserve (no ar)<br/>:4140 · 1 organização por produto")]
       evo["platform-evolution<br/>:4135 · WhatsApp compartilhado"]
       mailer["platform-mailer<br/>:4136 · e-mails transacionais · 1 chave por produto"]
+      tcms["platform-tcms (Kiwi TCMS)<br/>:4137 · roteiros de teste · 1 Product por produto"]
     end
     proxy -->|reverse_proxy| app
     app -->|"DATABASE_URL (rede data)"| postgres
@@ -34,6 +35,8 @@ flowchart LR
     app -.->|"HTTP (rede data)"| evo
     app -.->|"HTTP (rede data, chave do produto)"| mailer
     mailer -->|"DATABASE_URL e REDIS_URL (prefixo mailer:)"| postgres
+    tcms -->|"banco tcms"| postgres
+    proxy -.->|"painel de testes"| tcms
     proxy -->|"painel (já autenticado pelo Zero Trust, mais o login do OpenObserve)"| obs
   end
 
@@ -49,6 +52,7 @@ flowchart LR
 | rabbitmq | `platform/rabbitmq` | data | 4132, 4133, 4134 | não |
 | evolution | `platform/evolution` | data, proxy | 4135 | não |
 | mailer | `platform/mailer` | data, proxy | 4136 | não |
+| tcms (Kiwi TCMS) | `platform/tcms` | data, proxy | 4137 | não |
 | observability / openobserve | `platform/observability` | data, proxy | 4140, 4141 | não |
 | app (um por produto e serviço) | `apps/<produto>/production/<serviço>` | proxy, data | 4100–4129 (Palatto: 4150–4159) | não |
 
