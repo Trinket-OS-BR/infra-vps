@@ -1,0 +1,3 @@
+; Sobrescreve /Kiwi/etc/uwsgi.conf: o padrão abre um processo por núcleo do host, o que estoura o mem_limit.
+[uwsgi]
+processes = 2

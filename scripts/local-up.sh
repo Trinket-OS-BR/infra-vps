@@ -6,6 +6,7 @@
 #     para a API e os scripts rodarem no host;
 #   - os segredos são gerados aqui, nunca impressos, em $INFRA_LOCAL_SECRETS (padrão ~/.config/infra-local, 700).
 # Idempotente: o que já existe é mantido. Uso: scripts/local-up.sh [produto ...]   (padrão: palatto mailer)
+# Opcionais: tcms (Kiwi TCMS, roteiros de teste, em http://localhost:4137).
 # Para parar: scripts/local-down.sh (mantém os dados). Nunca rode na VPS.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -78,8 +79,10 @@ for p in "${products[@]}"; do
 			once "$SECRETS/mailer-redis.env" bash scripts/redis-create-user.sh mailer "$SECRETS/mailer-redis.env"
 			once "$SECRETS/mailer-observability.env" \
 				bash scripts/observability-create-org.sh mailer "$SECRETS/mailer-observability.env" ;;
+		tcms)
+			once "$SECRETS/tcms-db.env" bash scripts/postgres-create-db.sh tcms "$SECRETS/tcms-db.env" ;;
 		*)
-			echo "produto desconhecido: $p (palatto, mailer)"; exit 1 ;;
+			echo "produto desconhecido: $p (palatto, mailer, tcms)"; exit 1 ;;
 	esac
 done
 
@@ -107,6 +110,19 @@ if [[ " ${products[*]} " == *" mailer "* ]]; then
 	[ -f platform/mailer/products.yml ] || install -m 644 platform/mailer/products.example.yml platform/mailer/products.yml
 	(cd platform/mailer && docker compose --profile migrate run --rm migrate >/dev/null && echo "  migrações aplicadas")
 	up mailer
+fi
+
+# Kiwi TCMS: senha do banco vinda de tcms-db.env; migrações, domínio e administrador por scripts/tcms-setup.sh, como na VPS.
+# O login fica em $SECRETS/tcms-admin.env.
+if [[ " ${products[*]} " == *" tcms "* ]]; then
+	if [ ! -f platform/tcms/.env ]; then
+		dbpass=$(sed -n 's|^DATABASE_URL=postgresql://tcms:\([^@]*\)@.*|\1|p' "$SECRETS/tcms-db.env")
+		(umask 077; printf 'KIWI_SECRET_KEY=%s\nKIWI_DB_PASSWORD=%s\nKIWI_CSRF_TRUSTED_ORIGINS=http://localhost:4137\n' \
+			"$(hex 32)" "$dbpass" > platform/tcms/.env)
+		echo "  platform/tcms/.env gerado"
+	fi
+	bash scripts/tcms-setup.sh localhost:4137 "$SECRETS/tcms-admin.env"
+	up tcms
 fi
 
 echo "réplica pronta. Segredos em $SECRETS (nomes dos serviços: platform-*; do host, 127.0.0.1 nas mesmas portas)."

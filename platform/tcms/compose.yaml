@@ -1,0 +1,64 @@
+# Kiwi TCMS: roteiros de teste e execuções por release, compartilhado entre os produtos (um "Product" do Kiwi por produto).
+# Porta interna 4137 (docs/padroes.md). Usa PostgreSQL (banco e usuário "tcms") pela rede data; o painel sai pelo proxy.
+#
+# A imagem pública do Kiwi só publica a tag latest, então ela é fixada por digest (versão 17.1). Ao trocar o digest:
+#   - compare nginx.conf com /Kiwi/etc/nginx.conf da imagem nova (mudamos só as portas: 4137 em HTTP, TLS fica no Caddy);
+#   - confira o caminho do Python em volumes (python3.14) e rode as migrações (scripts/tcms-setup.sh).
+#
+# Segredos só na VPS, em platform/tcms/.env (600): KIWI_SECRET_KEY, KIWI_DB_PASSWORD e KIWI_CSRF_TRUSTED_ORIGINS
+# (modelo em .env.example). O banco vem de: scripts/postgres-create-db.sh tcms /srv/secrets/tcms-db.env
+# Migrações, domínio e administrador: scripts/tcms-setup.sh. Uploads (anexos) no volume platform-tcms-uploads.
+name: platform-tcms
+
+services:
+  tcms:
+    image: kiwitcms/kiwi@sha256:0afdd7c379ff0e1fc62172f3e0e99a488105fdcaa5dcdda57dc97e8ca7772d5d
+    container_name: platform-tcms
+    restart: unless-stopped
+    init: true
+    env_file: [.env]
+    environment:
+      KIWI_DB_ENGINE: django.db.backends.postgresql
+      KIWI_DB_HOST: platform-postgres
+      KIWI_DB_PORT: "4130"
+      KIWI_DB_NAME: tcms
+      KIWI_DB_USER: tcms
+      KIWI_REGISTRATION_ENABLED: "False"
+      KIWI_USE_TZ: "True"
+      KIWI_TIME_ZONE: America/Sao_Paulo
+    expose: ["4137"]
+    volumes:
+      - platform-tcms-uploads:/Kiwi/uploads
+      - ./nginx.conf:/Kiwi/etc/nginx.conf:ro
+      - ./uwsgi.override:/Kiwi/etc/uwsgi.override:ro
+      - ./settings.py:/venv/lib/python3.14/site-packages/tcms_settings_dir/platform.py:ro
+    networks: [data, proxy]
+    mem_limit: 512m
+    cpus: 0.75
+    pids_limit: 256
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null -H 'X-Forwarded-Proto: https' http://127.0.0.1:4137/accounts/login/ || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    labels:
+      app.product: platform
+      app.service: tcms
+      app.environment: production
+
+volumes:
+  platform-tcms-uploads:
+    name: platform-tcms-uploads
+
+networks:
+  data:
+    external: true
+    name: data
+  proxy:
+    external: true
+    name: proxy
