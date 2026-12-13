@@ -1,0 +1,46 @@
+# Palatto Factor (Elixir/Phoenix LiveView). Imagem pronta do GHCR. Porta interna 4153, domínio factor.palatto.com.br.
+# Lê PALATTO_BOOTSTRAP_ADMIN_* e o banco do mesmo /srv/secrets/palatto.env da API.
+name: palatto-factor-production
+
+services:
+  factor:
+    image: ghcr.io/${IMAGE_OWNER:?IMAGE_OWNER obrigatoria}/${IMAGE_NAME:-palatto-factor}:${IMAGE_TAG:?IMAGE_TAG obrigatoria}
+    container_name: palatto-factor-production
+    env_file:
+      - .env.production
+      # Credenciais só na VPS (nunca no CI): o mesmo arquivo serve API e Factor. Passo a passo: docs/palatto.md
+      - path: /srv/secrets/palatto.env
+        required: false
+    environment:
+      PORT: "4153"
+      PHX_HOST: factor.palatto.com.br
+    expose: ["4153"]
+    networks: [proxy, data]
+    restart: unless-stopped
+    init: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 512
+    mem_limit: 256m
+    cpus: 0.5
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    labels:
+      app.product: palatto
+      app.service: factor
+      app.environment: production
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4153/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+networks:
+  proxy:
+    external: true
+    name: proxy
+  data:
+    external: true
+    name: data

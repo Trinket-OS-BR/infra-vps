@@ -1,0 +1,40 @@
+# Palatto web: loja e marketplace (palatto.com.br e *.palatto.com.br). TanStack Start em Node; imagem pronta do GHCR. Porta interna 4151.
+# Sem segredos: o deploy do CI grava um .env.production vazio só para o arquivo existir. Sobe depois da API.
+name: palatto-web-production
+
+services:
+  web:
+    image: ghcr.io/${IMAGE_OWNER:?IMAGE_OWNER obrigatoria}/${IMAGE_NAME:-palatto-web}:${IMAGE_TAG:?IMAGE_TAG obrigatoria}
+    container_name: palatto-web-production
+    env_file: [.env.production]
+    environment:
+      PORT: "4151"
+      API_ORIGIN: "http://palatto-api-production:4150"
+      GA_MEASUREMENT_ID: "G-2ZWQ5C3T44"
+    expose: ["4151"]
+    networks: [proxy]
+    restart: unless-stopped
+    init: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 100
+    mem_limit: 384m
+    cpus: 0.5
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    labels:
+      app.product: palatto
+      app.service: web
+      app.environment: production
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4151/v1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+networks:
+  proxy:
+    external: true
+    name: proxy

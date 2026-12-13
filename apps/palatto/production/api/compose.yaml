@@ -1,0 +1,66 @@
+# Palatto API (Java 25, Spring Boot). Imagem pronta do GHCR; sem build na VPS. Porta interna 4150.
+# Recebe o tráfego pelo proxy (rede proxy) e fala com PostgreSQL, RabbitMQ, Evolution, mailer e OpenObserve pela rede data.
+# Sobe primeiro: web, console, insights e frame dependem dela. Migrações Flyway rodam na inicialização.
+# Uploads: o volume do compose único anterior é reaproveitado (external), para não perder arquivos.
+name: palatto-api-production
+
+services:
+  api:
+    image: ghcr.io/${IMAGE_OWNER:?IMAGE_OWNER obrigatoria}/${IMAGE_NAME:-palatto-api}:${IMAGE_TAG:?IMAGE_TAG obrigatoria}
+    container_name: palatto-api-production
+    env_file:
+      - .env.production
+      # Credenciais só na VPS (nunca no CI): o mesmo arquivo serve API e Factor. Passo a passo: docs/palatto.md
+      - path: /srv/secrets/palatto.env
+        required: false
+    environment:
+      SERVER_PORT: "4150"
+      PALATTO_BASE_DOMAIN: palatto.com.br
+      PALATTO_COOKIE_SECURE: "true"
+      PALATTO_UPLOADS_DIR: /data/uploads
+      PALATTO_FACTOR_URL: "http://palatto-factor-production:4153"
+      PALATTO_EVOLUTION_URL: "http://platform-evolution:4135"
+      # A chave do mailer (PALATTO_MAILER_API_KEY) fica em /srv/secrets/palatto.env; sem ela a API envia pelo Resend.
+      PALATTO_MAILER_URL: "http://platform-mailer:4136"
+      PALATTO_EVOLUTION_WEBHOOK_URL: "http://palatto-api-production:4150/api/v1/platform/webhooks/evolution"
+      PALATTO_WHATSAPP_BOT_DEBOUNCE_MS: "3500"
+      # Traces, métricas e logs para o OpenObserve (organização palatto) com os OTEL_* de /srv/secrets/palatto.env.
+      JAVA_TOOL_OPTIONS: -javaagent:/opt/otel/agent.jar
+      OTEL_SERVICE_NAME: palatto-api-production
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment=production
+    volumes: ["palatto-uploads:/data/uploads"]
+    expose: ["4150"]
+    networks: [proxy, data]
+    restart: unless-stopped
+    init: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 1024
+    mem_limit: 1g
+    cpus: 1.0
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    labels:
+      app.product: palatto
+      app.service: api
+      app.environment: production
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/4150 && printf 'GET /health HTTP/1.0\r\n\r\n' >&3 && grep -q ' 200 ' <&3"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 60s
+
+volumes:
+  palatto-uploads:
+    external: true
+    name: palatto-production_palatto-uploads
+
+networks:
+  proxy:
+    external: true
+    name: proxy
+  data:
+    external: true
+    name: data

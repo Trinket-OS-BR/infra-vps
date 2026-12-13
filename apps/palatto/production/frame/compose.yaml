@@ -1,0 +1,38 @@
+# Palatto frame: Palatto Frame (frame.palatto.com.br). TanStack Start em Node; imagem pronta do GHCR. Porta interna 4155.
+# Sem segredos: o deploy do CI grava um .env.production vazio só para o arquivo existir. Sobe depois da API.
+name: palatto-frame-production
+
+services:
+  frame:
+    image: ghcr.io/${IMAGE_OWNER:?IMAGE_OWNER obrigatoria}/${IMAGE_NAME:-palatto-frame}:${IMAGE_TAG:?IMAGE_TAG obrigatoria}
+    container_name: palatto-frame-production
+    env_file: [.env.production]
+    environment:
+      PORT: "4155"
+    expose: ["4155"]
+    networks: [proxy]
+    restart: unless-stopped
+    init: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 100
+    mem_limit: 256m
+    cpus: 0.25
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    labels:
+      app.product: palatto
+      app.service: frame
+      app.environment: production
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4155/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+networks:
+  proxy:
+    external: true
+    name: proxy
