@@ -87,16 +87,24 @@ processors:
           - set(log.attributes["traffic_class"], "api") where IsMatch(log.attributes["path"], "^/(api(/|$)|_serverFn/)")
           - set(log.attributes["traffic_class"], "crawl_meta") where IsMatch(log.attributes["path"], "^/(robots\\.txt|sitemap\\.xml|llms(-full)?\\.txt|\\.well-known/.*)$")
           - set(log.attributes["traffic_class"], "static") where IsMatch(log.attributes["path"], "^/(assets|_build|brand|fonts|images|icons)/") or IsMatch(log.attributes["path"], "\\.(js|mjs|css|map|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|webmanifest)$")
+          # Honeytoken (iscas do palatto.caddy, snippet palatto_honeytokens): o Caddy anexa honeytoken_id e honeytoken_type
+          # com valores fixos. Vale antes de prefetch, health e internal, que continuam vencendo: pré-carregamento do
+          # navegador, monitores e tráfego interno nunca contam como acionamento.
+          - delete_key(log.attributes, "honeytoken_id") where log.attributes["honeytoken_id"] != nil and not IsMatch(log.attributes["honeytoken_id"], "^ht-[a-z0-9-]{1,40}$")
+          - delete_key(log.attributes, "honeytoken_type") where log.attributes["honeytoken_id"] == nil or not IsMatch(log.attributes["honeytoken_type"], "^(robots|hidden-link|source|scanner)$")
+          - set(log.attributes["traffic_class"], "honeytoken") where log.attributes["honeytoken_id"] != nil
           - set(log.attributes["traffic_class"], "prefetch") where IsMatch(log.attributes["sec_purpose"], "prefetch")
           - set(log.attributes["traffic_class"], "health") where IsMatch(log.attributes["path"], "^/(api/health|healthz|actuator/health|api/v1/health)$") or IsMatch(log.attributes["user_agent"], "(?i)(better ?stack|better ?uptime|uptimerobot|cloudflare-(traffic-manager|healthchecks)|pingdom|statuscake|kube-probe)")
           - set(log.attributes["traffic_class"], "integration") where IsMatch(log.attributes["path"], "^/(webhooks/resend|api/v1/platform/webhooks/evolution|api/v1/admin/integrations/whatsapp/bot/webhook/sync|internal/)")
           - set(log.attributes["traffic_class"], "internal") where log.attributes["via_cloudflare"] == false and IsMatch(log.attributes["client_ip"], "^(10\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|192\\.168\\.|127\\.|::1$|f[cd][0-9a-f]{2}:)")
           - set(log.attributes["alert_exclude"], IsMatch(log.attributes["traffic_class"], "^(static|prefetch|health|integration|internal)$"))
+          # Acionamento de isca: só o que sobrou como honeytoken depois das exclusões acima.
+          - set(log.attributes["honeytoken_hit"], IsMatch(log.attributes["traffic_class"], "^honeytoken$")) where log.attributes["honeytoken_id"] != nil
           # Só os campos combinados seguem; o resto do registro do Caddy fica para trás.
           - delete_key(log.attributes, "user_agent") where log.attributes["user_agent"] == ""
           - delete_key(log.attributes, "sec_purpose") where log.attributes["sec_purpose"] == ""
           - set(log.body, Concat([log.attributes["method"], log.attributes["host"], log.attributes["path"]], " "))
-          - keep_keys(log.attributes, ["client_ip", "peer_ip", "ip_source", "via_cloudflare", "host", "method", "path", "proto", "status", "size", "duration", "user_agent", "sec_purpose", "city_slug", "merchant_slug", "merchant_source", "item_id", "tab", "traffic_class", "alert_exclude"])
+          - keep_keys(log.attributes, ["client_ip", "peer_ip", "ip_source", "via_cloudflare", "host", "method", "path", "proto", "status", "size", "duration", "user_agent", "sec_purpose", "city_slug", "merchant_slug", "merchant_source", "item_id", "tab", "traffic_class", "alert_exclude", "honeytoken_id", "honeytoken_type", "honeytoken_hit"])
 
 exporters:
   otlp_http/palatto:
