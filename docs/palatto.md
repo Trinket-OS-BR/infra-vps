@@ -63,8 +63,10 @@ organização palatto (`3MNCLyQrQXsjKkOWtk37YUPzWcR`), stream `caddy_access`.
 | `city_slug`, `merchant_slug` | `/delivery/{cidade}/{lojista}` (fora `/delivery/descobrir` e `/delivery/discover`) |
 | `merchant_slug` (loja em subdomínio), `merchant_source` | `{lojista}.palatto.com.br`, fora os subdomínios da plataforma (`TenantSlug.RESERVED` da API mais `factor`); `merchant_source` diz `path` ou `subdomain` |
 | `item_id`, `tab` | parâmetros `item` (só UUID) e `tab` (só slug curto), em qualquer ordem |
-| `traffic_class` | `page`, `api` (`/api/…` e `/_serverFn/…`, as chamadas de dados do TanStack Start), `crawl_meta` (robots, sitemap, llms.txt), `static`, `prefetch`, `health`, `integration` (webhooks), `internal` (rede privada, sem Cloudflare) |
+| `traffic_class` | `page`, `api` (`/api/…` e `/_serverFn/…`, as chamadas de dados do TanStack Start), `crawl_meta` (robots, sitemap, llms.txt), `static`, `honeytoken`, `prefetch`, `health`, `integration` (webhooks), `internal` (rede privada, sem Cloudflare) |
 | `alert_exclude` | `true` para `static`, `prefetch`, `health`, `integration` e `internal` |
+| `honeytoken_id`, `honeytoken_type` | isca pedida (snippet `palatto_honeytokens` do `palatto.caddy`): `robots`, `hidden-link`, `source` ou `scanner`. Também em `traffic_class` como `honeytoken` |
+| `honeytoken_hit` | `true` só quando a isca não foi pedida por prefetch, monitor (`health`) ou rede interna. Detalhes no Palatto, `docs/ops/honeytokens.md` |
 
 Nunca são gravados: headers da requisição e da resposta (cookies, `Authorization`), query string, corpo.
 É só observação: nada bloqueia visitantes automaticamente.
