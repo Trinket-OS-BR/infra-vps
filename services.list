@@ -37,5 +37,7 @@ apps/systemfix/production/web
 apps/pea/production/api
 # Pixel Election Arena web (Caddy, encaminha /api para a API pela rede data): exige .env e .env.production na pasta.
 apps/pea/production/web
+# Documentação do design system (site estático em Caddy): exige .env e .env.production na pasta (o deploy do CI grava os dois).
+apps/ui/production/docs
 # O proxy vem por último: só recebe tráfego de quem já está de pé. Exige platform/proxy/.env.
 platform/proxy
