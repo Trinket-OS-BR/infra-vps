@@ -12,6 +12,7 @@ routes:
     methods: [GET]
     risk: low
     authentication: public
+    redis_failure: deny
     rate_limit:
       key: route
       requests: 8
