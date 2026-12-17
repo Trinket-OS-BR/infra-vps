@@ -1,0 +1,18 @@
+version: 1
+product: palatto
+service: api
+environment: production
+hosts: [api.palatto.com.br]
+upstream: palatto-api-production:4150
+mode: observe
+default_action: deny
+routes:
+  - id: api.health
+    path: /health
+    methods: [GET]
+    risk: low
+    authentication: public
+    rate_limit:
+      key: route
+      requests: 8
+      window: 5s
