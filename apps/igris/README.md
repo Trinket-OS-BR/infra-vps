@@ -22,3 +22,11 @@ Antes de alterar o Caddy, confirme que palatto-api-production:4150 está dispon�
 mesma rede, compare a política com a revisão do Gateway e teste a rota direta. O retorno
 ao caminho direto deve preservar o upstream original. A configuração de Caddy permanece
 fora desta entrega.
+
+## Reconciliação de bloqueios
+
+Configure IGRIS_BLOCK_ENVIRONMENT=production e IGRIS_WRITER_PASSWORD na API
+apenas após validar as migrations e a ACL igris_writer. O valor da senha pertence
+somente ao usuário de escrita. A API sincroniza o estado persistido a cada dois
+segundos e usa a validade absoluta do PostgreSQL. O Gateway permanece em observe.
+O serviço de escrita usa o endereço interno platform-redis:4131.
